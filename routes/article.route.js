@@ -11,7 +11,7 @@ const router = Router();
 router.post( "/new", authMiddleware, adminMiddleware, upload.array("images"), createArticle );
 
 // Routes pour la création et la récupération de tous les articles
-router.post('/new', upload.array('images'), createArticle); 
+// router.post('/new', upload.array('images'), createArticle); 
 router.get('/all', getAllArticles);
 
 // Route spécifique pour le filtrage par catégorie (DOIT être avant la route /:id)

@@ -21,7 +21,7 @@ const createPanier = async (req, res) => {
       });
     }
 
-    //  Construction des articles et calcul du montant total
+    // Construction des articles et calcul du montant total
     let finalArticles = [];
     let calculatedMontantTotal = 0;
 
@@ -47,7 +47,7 @@ const createPanier = async (req, res) => {
       }
     }
 
-    //  Création du panier
+    // Création du panier
     const newPanier = await Panier.create({
       user,
       statut: statut || "EN_COURS",
@@ -76,7 +76,6 @@ const createPanier = async (req, res) => {
 };
 
 // MISE À JOUR D’UN PANIER
-
 const updatePanier = async (req, res) => {
   try {
     const { body } = req;
@@ -129,7 +128,6 @@ const updatePanier = async (req, res) => {
 };
 
 // RÉCUPÉRATION DES PANIERS
-
 const getPaniers = async (req, res) => {
   try {
     const paniers = await Panier.find()
@@ -143,9 +141,7 @@ const getPaniers = async (req, res) => {
   }
 };
 
-
-//  RÉCUPÉRATION DU PANIER PAR UTILISATEUR CONNECTÉ
-
+// RÉCUPÉRATION DU PANIER PAR UTILISATEUR CONNECTÉ
 const getPanierByUserId = async (req, res) => {
   try {
     const userId = req.user.id;
@@ -157,15 +153,24 @@ const getPanierByUserId = async (req, res) => {
       return res.status(404).json({ message: "Panier non trouvé pour cet utilisateur." });
     }
 
+    // Retirer les lignes orphelines dont l'article n'existe plus
+    const articlesValides = panier.articles.filter((item) => item.articleId !== null);
+    if (articlesValides.length !== panier.articles.length) {
+      panier.articles = articlesValides;
+      panier.montantTotal = articlesValides.reduce(
+        (total, item) => total + (item.prix || 0) * (item.quantite || 1),
+        0
+      );
+      await panier.save();
+    }
+
     res.status(200).json(panier);
   } catch (error) {
-    res.status(500).json({ message: "Erreur serveur.", error });
+    res.status(500).json({ message: "Erreur serveur.", error: error.message });
   }
 };
 
-
 // RÉCUPÉRATION D’UN PANIER PAR ID
-
 const getPanierById = async (req, res) => {
   try {
     const panier = await Panier.findById(req.params.id)
@@ -184,7 +189,6 @@ const getPanierById = async (req, res) => {
 };
 
 // VIDER LE PANIER DE L’UTILISATEUR CONNECTÉ
-
 const viderMonPanier = async (req, res) => {
   try {
     const userId = req.user.id;
@@ -204,8 +208,7 @@ const viderMonPanier = async (req, res) => {
   }
 };
 
-//  SUPPRESSION D’UN PANIER
-
+// SUPPRESSION D’UN PANIER
 const deletePanier = async (req, res) => {
   try {
     const panier = await Panier.findByIdAndDelete(req.params.id);
@@ -231,6 +234,7 @@ const removeArticleFromPanier = async (req, res) => {
 
     // Trouver l'index de l'article
     const articleIndex = panier.articles.findIndex((item) => {
+      if (!item.articleId) return false;
       const id = item.articleId._id
         ? item.articleId._id.toString()
         : item.articleId.toString();
@@ -260,7 +264,7 @@ const removeArticleFromPanier = async (req, res) => {
     res.status(500).json({ message: "Erreur serveur.", error: error.message });
   }
 };
-  
+
 // AJOUTER UN ARTICLE AU PANIER
 const addArticleToPanier = async (req, res) => {
   try {
@@ -288,7 +292,7 @@ const addArticleToPanier = async (req, res) => {
       await panier.save();
     } else {
       const articleDejaPresent = panier.articles.some(
-        (item) => item.articleId.toString() === articleId
+        (item) => item.articleId && item.articleId.toString() === articleId
       );
 
       if (articleDejaPresent) {
@@ -315,8 +319,7 @@ const addArticleToPanier = async (req, res) => {
   }
 };
 
-//  FINALISER LE PANIER APRÈS PAIEMENT
-
+// FINALISER LE PANIER APRÈS PAIEMENT
 const finaliserPanier = async (req, res) => {
   try {
     const userId = req.user.id;
@@ -346,13 +349,18 @@ const finaliserPanier = async (req, res) => {
   }
 };
 
-export { createPanier, updatePanier, getPaniers, getPanierById, deletePanier, addArticleToPanier, getPanierByUserId, removeArticleFromPanier, 
-  viderMonPanier, finaliserPanier,
+export {
+  createPanier,
+  updatePanier,
+  getPaniers,
+  getPanierById,
+  deletePanier,
+  addArticleToPanier,
+  getPanierByUserId,
+  removeArticleFromPanier,
+  viderMonPanier,
+  finaliserPanier,
 };
-
-
-
-
 
 
 

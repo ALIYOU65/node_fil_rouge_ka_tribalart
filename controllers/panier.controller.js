@@ -4,7 +4,6 @@ import panierValidation from "../validations/panier.validation.js";
 
 const createPanier = async (req, res) => {
   try {
-    // Validation des données
     const { error } = panierValidation(req.body).panierCreate;
     if (error) {
       return res.status(400).json({ message: "Erreur de validation", error: error.details });
@@ -12,7 +11,6 @@ const createPanier = async (req, res) => {
 
     const { user, statut, date, articles, commande } = req.body;
 
-    // Vérifier si un panier existe déjà pour l'utilisateur
     const existingPanier = await Panier.findOne({ user });
     if (existingPanier) {
       return res.status(409).json({
@@ -21,7 +19,6 @@ const createPanier = async (req, res) => {
       });
     }
 
-    // Construction des articles et calcul du montant total
     let finalArticles = [];
     let calculatedMontantTotal = 0;
 
@@ -47,7 +44,6 @@ const createPanier = async (req, res) => {
       }
     }
 
-    // Création du panier
     const newPanier = await Panier.create({
       user,
       statut: statut || "EN_COURS",
@@ -83,7 +79,6 @@ const updatePanier = async (req, res) => {
       return res.status(400).json({ message: "Pas de données dans la requête" });
     }
 
-    // Validation des données
     const { error } = panierValidation(body).panierUpdate;
     if (error) {
       return res.status(400).json({ message: "Erreur de validation", error: error.details });
@@ -91,7 +86,6 @@ const updatePanier = async (req, res) => {
 
     let { statut, date, montantTotal, articles, commande } = body;
 
-    // Si le statut devient PAYE → vider le panier
     if (statut === "PAYE") {
       articles = [];
       montantTotal = 0;
@@ -153,7 +147,6 @@ const getPanierByUserId = async (req, res) => {
       return res.status(404).json({ message: "Panier non trouvé pour cet utilisateur." });
     }
 
-    // Retirer les lignes orphelines dont l'article n'existe plus
     const articlesValides = panier.articles.filter((item) => item.articleId !== null);
     if (articlesValides.length !== panier.articles.length) {
       panier.articles = articlesValides;
@@ -193,13 +186,15 @@ const viderMonPanier = async (req, res) => {
   try {
     const userId = req.user.id;
     const updatedPanier = await Panier.findOneAndUpdate(
-      { user: userId },
+      { user: userId, statut: "EN_COURS" },
       { $set: { articles: [], montantTotal: 0 } },
       { new: true }
     );
 
     if (!updatedPanier) {
-      return res.status(404).json({ message: "Panier non trouvé pour le vidage." });
+      return res
+        .status(404)
+        .json({ message: "Panier en cours non trouvé ou déjà verrouillé." });
     }
 
     res.status(200).json({ message: "Panier vidé avec succès", panier: updatedPanier });
@@ -232,7 +227,12 @@ const removeArticleFromPanier = async (req, res) => {
       return res.status(404).json({ message: "Panier non trouvé." });
     }
 
-    // Trouver l'index de l'article
+    if (panier.statut !== "EN_COURS") {
+      return res.status(409).json({
+        message: `Impossible de modifier un panier au statut ${panier.statut}.`,
+      });
+    }
+
     const articleIndex = panier.articles.findIndex((item) => {
       if (!item.articleId) return false;
       const id = item.articleId._id
@@ -245,10 +245,8 @@ const removeArticleFromPanier = async (req, res) => {
       return res.status(404).json({ message: "Article non trouvé dans le panier." });
     }
 
-    // Retirer l'article
     panier.articles.splice(articleIndex, 1);
 
-    // Recalculer complètement le montantTotal
     panier.montantTotal = panier.articles.reduce((total, item) => {
       return total + (item.prix || 0) * (item.quantite || 1);
     }, 0);
@@ -291,6 +289,12 @@ const addArticleToPanier = async (req, res) => {
       });
       await panier.save();
     } else {
+      if (panier.statut !== "EN_COURS") {
+        return res.status(409).json({
+          message: `Impossible d'ajouter un article : votre panier est au statut ${panier.statut}.`,
+        });
+      }
+
       const articleDejaPresent = panier.articles.some(
         (item) => item.articleId && item.articleId.toString() === articleId
       );
@@ -361,32 +365,3 @@ export {
   viderMonPanier,
   finaliserPanier,
 };
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
